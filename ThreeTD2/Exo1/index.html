@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TD2 Exo 1 : Three.js</title>
+  <style>
+    body { margin: 0; }
+    a { position: absolute; top: 10px; left: 10px; color: white; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+
+  <a href="../../index.html">Retour</a>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+    // scene
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.Fog(0x000000, 1, 15);
+
+    // camera
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.z = 5;
+
+    // renderer
+    const renderer = new THREE.WebGLRenderer();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+    // lumieres
+    const ambiante = new THREE.AmbientLight(0xffffff, 0.5);
+    scene.add(ambiante);
+
+    const lumiere = new THREE.DirectionalLight(0xffffff, 2);
+    lumiere.position.set(2, 3, 4);
+    scene.add(lumiere);
+
+    // cube avec une texture
+    const texture = new THREE.TextureLoader().load("assets/crate.gif");
+    const geometry = new THREE.BoxGeometry(1, 1, 1);
+    const material = new THREE.MeshStandardMaterial({ map: texture });
+    const cube = new THREE.Mesh(geometry, material);
+    cube.position.x = 1.5;
+    scene.add(cube);
+    // modele 3D
+    let canard;
+    const loader = new GLTFLoader();
+    loader.load("assets/Duck.glb", function (gltf) {
+      canard = gltf.scene;
+      canard.position.set(-1.5, -0.8, 0);
+      scene.add(canard);
+    });
+
+    // orientation du telephone
+    let beta = 0;
+    let gamma = 0;
+    window.addEventListener("deviceorientation", function (event) {
+      beta = event.beta;
+      gamma = event.gamma;
+    });
+
+    // animation
+    function animate() {
+      if (beta || gamma) {
+        // sur smartphone : le cube suit le telephone
+        cube.rotation.x = beta * Math.PI / 180;
+        cube.rotation.y = gamma * Math.PI / 180;
+      } else {
+        // sur pc : le cube tourne tout seul
+        cube.rotation.x += 0.01;
+        cube.rotation.y += 0.01;
+      }
+
+      if (canard) {
+        canard.rotation.y += 0.01;
+      }
+
+      renderer.render(scene, camera);
+    }
+    renderer.setAnimationLoop(animate);
+  </script>
+
+</body>
+</html>
