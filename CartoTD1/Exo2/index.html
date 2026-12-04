@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Exo 2 : Leaflet</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    body { margin: 0; font-family: sans-serif; }
+    #map { height: 80vh; }
+    #infos { padding: 8px; }
+  </style>
+</head>
+<body>
+
+  <div id="map"></div>
+
+  <div id="infos">
+    <p>Ma position : <span id="position">...</span></p>
+    <p>Distance Marseille - ma position : <span id="distance">...</span></p>
+    <p id="erreur" style="color:red"></p>
+    <a href="../../index.html">Retour</a>
+  </div>
+
+  <script>
+    const nice = [43.7034, 7.2663];
+    const marseille = [43.2965, 5.3698];
+
+    const map = L.map("map").setView(nice, 13);
+
+    const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap"
+    }).addTo(map);
+
+    const stamen = L.tileLayer("https://tiles.stadiamaps.com/tiles/stamen_toner/{z}/{x}/{y}{r}.png?api_key=eed6a6b4-d171-43e4-8215-e5f8490b4245", {
+      maxZoom: 20,
+      attribution: "&copy; Stadia Maps &copy; Stamen Design &copy; OpenStreetMap"
+    });
+
+    const watercolor = L.tileLayer("https://tiles.stadiamaps.com/tiles/stamen_watercolor/{z}/{x}/{y}.jpg?api_key=eed6a6b4-d171-43e4-8215-e5f8490b4245", {
+      maxZoom: 16,
+      attribution: "&copy; Stadia Maps &copy; Stamen Design &copy; OpenStreetMap"
+    });
+
+    L.control.layers({
+      "OpenStreetMap": osm,
+      "Stamen Toner": stamen,
+      "Stamen Watercolor": watercolor
+    }).addTo(map);
+
+    L.marker(nice).addTo(map).bindPopup("Nice centre ville");
+
+    L.polygon([
+      [25.7617, -80.1918],
+      [32.3078, -64.7505],
+      [18.4655, -66.1057]
+    ], { color: "red" }).addTo(map).bindPopup("Triangle des Bermudes");
+
+    L.polyline([marseille, nice], { color: "blue" }).addTo(map).bindPopup("Marseille - Nice");
+    L.marker(marseille).addTo(map).bindPopup("Marseille");
+
+    function distanceKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const rad = Math.PI / 180;
+      const dLat = (lat2 - lat1) * rad;
+      const dLon = (lon2 - lon1) * rad;
+      const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(lat1 * rad) * Math.cos(lat2 * rad) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      return 2 * R * Math.asin(Math.sqrt(a));
+    }
+
+    fetch("https://geo.api.gouv.fr/departements/06/communes?fields=nom,population&format=geojson&geometry=centre")
+      .then(reponse => reponse.json())
+      .then(function (data) {
+        L.geoJSON(data, {
+          pointToLayer: function (feature, latlng) {
+            return L.circleMarker(latlng, { radius: 4, color: "green" });
+          },
+          onEachFeature: function (feature, layer) {
+            layer.bindPopup(feature.properties.nom + "<br>Population : " + feature.properties.population);
+          }
+        }).addTo(map);
+      });
+
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      const lat = pos.coords.latitude;
+      const lon = pos.coords.longitude;
+      const precision = pos.coords.accuracy;
+      const moi = [lat, lon];
+
+      document.getElementById("position").textContent = lat.toFixed(5) + ", " + lon.toFixed(5);
+
+      map.setView(moi, 13);
+
+      L.marker(moi).addTo(map).bindPopup("Je suis ici").openPopup();
+
+      L.circle(moi, { radius: precision, color: "orange" }).addTo(map)
+        .bindPopup("Précision : " + Math.round(precision) + " m");
+
+      const d = distanceKm(marseille[0], marseille[1], lat, lon);
+      document.getElementById("distance").textContent = d.toFixed(1) + " km";
+      L.polyline([marseille, moi], { color: "purple", dashArray: "5,10" }).addTo(map)
+        .bindPopup("Distance Marseille : " + d.toFixed(1) + " km");
+
+      const urlRoute = "https://router.project-osrm.org/route/v1/driving/" +
+        lon + "," + lat + ";" + nice[1] + "," + nice[0] + "?overview=full&geometries=geojson";
+
+      fetch(urlRoute)
+        .then(reponse => reponse.json())
+        .then(function (data) {
+          if (data.code !== "Ok") return;
+          const route = data.routes[0];
+          L.geoJSON(route.geometry, { style: { color: "black", weight: 4 } }).addTo(map)
+            .bindPopup("Trajet vers Nice : " + (route.distance / 1000).toFixed(1) + " km, " +
+              Math.round(route.duration / 60) + " min");
+        });
+    }, function (err) {
+      document.getElementById("erreur").textContent = "Erreur : " + err.message;
+    }, { enableHighAccuracy: true });
+  </script>
+
+</body>
+</html>
