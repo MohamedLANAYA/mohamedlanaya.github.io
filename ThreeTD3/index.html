@@ -101,15 +101,18 @@
         document.getElementById("pays").textContent = listePays.length + " pays";
 
         for (const pays of listePays) {
-          if (!pays.coordinates || !pays.flag || !pays.flag.url_png) continue;
+          if (!pays.coordinates || !pays.codes || !pays.codes.alpha_2) continue;
 
           const lat = pays.coordinates.lat;
           const lon = pays.coordinates.lng;
-          const drapeau = pays.flag.url_png.replace("w640", "w160");
+          const drapeau = "https://flagcdn.com/w160/" + pays.codes.alpha_2.toLowerCase() + ".png";
+
+          const textureDrapeau = loaderTexture.load(drapeau);
+          textureDrapeau.colorSpace = THREE.SRGBColorSpace;
 
           const plan = new THREE.Mesh(
             new THREE.PlaneGeometry(0.06, 0.04),
-            new THREE.MeshBasicMaterial({ map: loaderTexture.load(drapeau) })
+            new THREE.MeshBasicMaterial({ map: textureDrapeau })
           );
           const position = latLonVersXYZ(lat, lon, 1.01);
           plan.position.copy(position);
