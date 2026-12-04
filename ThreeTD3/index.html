@@ -31,7 +31,7 @@
   <script type="module">
     import * as THREE from "three";
 
-    const API_KEY = "rc_live_3c016bda6b3d41239f68bcac382a955a";
+    const API_KEY = "rc_live_ca0f3a2a44f44827876b973641cbadde";
 
     const scene = new THREE.Scene();
 
@@ -93,6 +93,10 @@
     fetch(url)
       .then(reponse => reponse.json())
       .then(function (json) {
+        if (json.errors) {
+          document.getElementById("pays").textContent = "erreur API : " + json.errors[0].message;
+          return;
+        }
         const listePays = json.data.objects;
         document.getElementById("pays").textContent = listePays.length + " pays";
 
