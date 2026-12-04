@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TD3 : Géolocalisation et 3D</title>
+  <style>
+    body { margin: 0; }
+    #infos { position: absolute; top: 10px; left: 10px; color: white; font-family: sans-serif; }
+    #infos a { color: white; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+
+  <div id="infos">
+    <a href="../index.html">Retour</a><br>
+    Ma position : <span id="position">...</span><br>
+    Pays : <span id="pays">...</span>
+  </div>
+
+  <script type="module">
+    import * as THREE from "three";
+
+    // cle de l'API restcountries
+    const API_KEY = "rc_live_3c016bda6b3d41239f68bcac382a955a";
+
+    // scene
+    const scene = new THREE.Scene();
+
+    // camera
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.z = 3;
+
+    // renderer
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    // lumieres
+    const ambiante = new THREE.AmbientLight(0xffffff, 1);
+    scene.add(ambiante);
+
+    const lumiere = new THREE.DirectionalLight(0xffffff, 2);
+    lumiere.position.set(5, 3, 5);
+    scene.add(lumiere);
+
+    // groupe qui contient la terre + les marqueurs (pour tout tourner ensemble)
+    const terre = new THREE.Group();
+    scene.add(terre);
+
+    // sphere de rayon 1 avec la texture de la terre
+    const loaderTexture = new THREE.TextureLoader();
+    const texture = loaderTexture.load("assets/earth.jpg");
+    texture.colorSpace = THREE.SRGBColorSpace;
+    const sphere = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 64, 32),
+      new THREE.MeshStandardMaterial({ map: texture })
+    );
+    terre.add(sphere);
+
+    // conversion lat/lon (degres) -> x, y, z
+    // en threejs : y vers le haut (nord), et la texture commence a lon = -180
+    function latLonVersXYZ(lat, lon, rayon) {
+      const phi = (lon + 180) * Math.PI / 180;  // angle autour de l'axe y
+      const theta = (90 - lat) * Math.PI / 180; // angle depuis le pole nord
+      const x = -rayon * Math.cos(phi) * Math.sin(theta);
+      const y = rayon * Math.cos(theta);
+      const z = rayon * Math.sin(phi) * Math.sin(theta);
+      return new THREE.Vector3(x, y, z);
+    }
+
+    // ma position : une petite sphere rouge
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      const lat = pos.coords.latitude;
+      const lon = pos.coords.longitude;
+      document.getElementById("position").textContent = lat.toFixed(2) + ", " + lon.toFixed(2);
+
+      const marqueur = new THREE.Mesh(
+        new THREE.SphereGeometry(0.02, 16, 16),
+        new THREE.MeshBasicMaterial({ color: 0xff0000 })
+      );
+      marqueur.position.copy(latLonVersXYZ(lat, lon, 1));
+      terre.add(marqueur);
+
+      // on tourne la terre pour voir ma position en face
+      terre.rotation.y = -(lon + 90) * Math.PI / 180;
+    }, function (err) {
+      document.getElementById("position").textContent = "erreur : " + err.message;
+    });
+
+    // les pays : un petit drapeau pour chaque pays
+    const url = "https://api.restcountries.com/countries/v5?limit=100&api_key=" + API_KEY;
+    fetch(url)
+      .then(reponse => reponse.json())
+      .then(function (json) {
+        const listePays = json.data.objects;
+        document.getElementById("pays").textContent = listePays.length + " pays";
+
+        for (const pays of listePays) {
+          // certains pays n'ont pas de coordonnees ou de drapeau : on les saute
+          if (!pays.coordinates || !pays.flag || !pays.flag.url_png) continue;
+
+          const lat = pays.coordinates.lat;
+          const lon = pays.coordinates.lng;
+          const drapeau = pays.flag.url_png.replace("w640", "w160"); // image plus petite
+
+          const plan = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.06, 0.04),
+            new THREE.MeshBasicMaterial({ map: loaderTexture.load(drapeau) })
+          );
+          const position = latLonVersXYZ(lat, lon, 1.01);
+          plan.position.copy(position);
+          plan.lookAt(position.clone().multiplyScalar(2)); // le drapeau regarde vers l'exterieur
+          terre.add(plan);
+        }
+      })
+      .catch(function (err) {
+        document.getElementById("pays").textContent = "erreur : " + err.message;
+      });
+
+    // animation : la terre tourne doucement
+    function animate() {
+      terre.rotation.y += 0.002;
+      renderer.render(scene, camera);
+    }
+    renderer.setAnimationLoop(animate);
+  </script>
+
+</body>
+</html>
