@@ -30,6 +30,7 @@
 
   <script type="module">
     import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
     const API_KEY = "rc_live_ca0f3a2a44f44827876b973641cbadde";
 
@@ -41,6 +42,14 @@
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
     document.body.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.enablePan = false;
+    controls.minDistance = 1.3;
+    controls.maxDistance = 10;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.5;
 
     const ambiante = new THREE.AmbientLight(0xffffff, 1);
     scene.add(ambiante);
@@ -153,7 +162,7 @@
     });
 
     function animate() {
-      terre.rotation.y += 0.002;
+      controls.update();
       renderer.render(scene, camera);
     }
     renderer.setAnimationLoop(animate);
