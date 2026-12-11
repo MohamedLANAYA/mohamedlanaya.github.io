@@ -61,8 +61,10 @@
 
     #camera video, #camera canvas {
       position: absolute; inset: 0; width: 100%; height: 100%;
-      object-fit: cover; transform: scaleX(-1);
+      object-fit: cover;
     }
+
+    #camera video { transform: scaleX(-1); } /* MODIFIÉ : seule la vidéo est inversée, les points de flipped:true sont déjà en miroir */
 
     #accueil {
       position: absolute; inset: 0; z-index: 2000;
@@ -166,6 +168,7 @@
 
     let mains = [];
     let dernierZoom = 0;
+    let dernierNombreMains = -1; // AJOUTÉ : pour le console.log temporaire du nombre de mains
 
     const doigts = ["index_finger", "middle_finger", "ring_finger", "pinky_finger"];
 
@@ -219,7 +222,7 @@
 
       if (geste === "index") {
         const index = point(main, "index_finger_tip");
-        const dx = (dessin.width / 2 - index.x) / (dessin.width / 2);
+        const dx = (index.x - dessin.width / 2) / (dessin.width / 2); // MODIFIÉ : avec flipped:true, x est déjà en miroir
         const dy = (index.y - dessin.height / 2) / (dessin.height / 2);
         if (Math.abs(dx) > 0.2 || Math.abs(dy) > 0.2) {
           map.panBy([dx * 25, dy * 25], { animate: false });
@@ -294,31 +297,49 @@
       requestAnimationFrame(boucle);
     }
 
-    document.getElementById("demarrer").addEventListener("click", function () {
+    document.getElementById("demarrer").addEventListener("click", async function () { // MODIFIÉ : fonction async pour attendre la vidéo puis le modèle
       const bouton = this;
       bouton.disabled = true;
       bouton.textContent = "Chargement de l'IA...";
 
-      navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: 640, height: 480 } })
-        .then(function (stream) {
-          video.srcObject = stream;
-          video.onloadeddata = function () {
-            dessin.width = video.videoWidth;
-            dessin.height = video.videoHeight;
+      try { // MODIFIÉ : try/catch pour la caméra
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: 640, height: 480 } }); // MODIFIÉ : await au lieu de .then
+        video.srcObject = stream;
+        if (video.readyState < 2) { // AJOUTÉ : attendre que la vidéo ait une image (readyState >= 2)
+          await new Promise(resolve => video.addEventListener("loadeddata", resolve, { once: true })); // AJOUTÉ
+        } // AJOUTÉ
+        dessin.width = video.videoWidth;
+        dessin.height = video.videoHeight;
+      } catch (err) { // MODIFIÉ
+        console.error("Erreur caméra :", err); // AJOUTÉ : erreur visible dans la console
+        bouton.textContent = "Caméra inaccessible";
+        afficherGeste(null, "⚠️", "Caméra inaccessible");
+        return; // AJOUTÉ : on s'arrête si pas de caméra
+      }
 
-            ml5.handPose({ maxHands: 1 }, function (modele) {
-              document.getElementById("accueil").style.display = "none";
-              modele.detectStart(video, function (resultats) {
-                mains = resultats;
-              });
-              boucle();
-            });
-          };
-        })
-        .catch(function () {
-          bouton.textContent = "Caméra inaccessible";
-          afficherGeste(null, "⚠️", "Caméra inaccessible");
+      try { // AJOUTÉ : try/catch pour le chargement du modèle
+        const modele = await ml5.handPose( // MODIFIÉ : on attend le modèle avant de lancer la détection
+          { runtime: "mediapipe", maxHands: 1, flipped: true }, // MODIFIÉ : runtime mediapipe (WebGPU renvoyait 0 main) + flipped
+          function () { console.log("Modèle handPose chargé"); } // MODIFIÉ : callback appelé quand le modèle est prêt
+        );
+
+        bouton.textContent = "IA prête ✓"; // AJOUTÉ : le bouton passe à "prêt"
+        document.getElementById("accueil").style.display = "none";
+
+        modele.detectStart(video, function (resultats) { // MODIFIÉ : appelé après le modèle ET après la vidéo prête
+          mains = resultats;
+          if (resultats.length !== dernierNombreMains) { // AJOUTÉ : log temporaire, seulement quand le nombre change
+            console.log("Mains détectées :", resultats.length); // AJOUTÉ (temporaire)
+            dernierNombreMains = resultats.length; // AJOUTÉ
+          } // AJOUTÉ
         });
+        boucle();
+      } catch (err) { // AJOUTÉ
+        console.error("Erreur de chargement du modèle handPose :", err); // AJOUTÉ
+        bouton.disabled = false; // AJOUTÉ : on peut réessayer
+        bouton.textContent = "Erreur IA, réessayer"; // AJOUTÉ : message clair
+        afficherGeste(null, "⚠️", "Le modèle IA n'a pas pu se charger"); // AJOUTÉ
+      }
     });
   </script>
 
