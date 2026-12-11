@@ -17,7 +17,15 @@
       position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
       font-size: 20px; padding: 15px 25px; z-index: 10;
     }
+    #btn-main { margin: 4px 0; padding: 5px 8px; display: none; }
+    #curseur {
+      position: absolute; width: 36px; height: 36px; margin: -18px 0 0 -18px;
+      border: 4px solid white; border-radius: 50%; z-index: 9; pointer-events: none; display: none;
+      box-shadow: 0 0 8px black;
+    }
+    #curseur.pince { background: rgba(255, 220, 0, 0.6); border-color: yellow; }
   </style>
+  <script src="https://unpkg.com/ml5@1.3.1/dist/ml5.min.js"></script>
   <script type="importmap">
     {
       "imports": {
@@ -35,9 +43,13 @@
     Cap : <span id="cap">...</span><br>
     Position : <span id="position">...</span><br>
     Canards attrapés : <span id="score">0</span> / <span id="total">0</span><br>
+    Main : <span id="geste">désactivée</span><br>
+    <button id="btn-main">🖐️ Attraper avec la main</button><br>
     <span id="erreur" style="color:#f66"></span>
     <a href="../index.html">Retour</a>
   </div>
+
+  <div id="curseur"></div>
 
   <button id="demarrer">Démarrer</button>
 
@@ -258,6 +270,7 @@
         await DeviceOrientationEvent.requestPermission();
       }
       this.style.display = "none";
+      document.getElementById("btn-main").style.display = "inline-block";
       demarrerCamera();
       demarrerBoussole();
       demarrerGPS();
@@ -266,9 +279,9 @@
     const raycaster = new THREE.Raycaster();
     const souris = new THREE.Vector2();
 
-    window.addEventListener("click", function (event) {
-      souris.x = (event.clientX / window.innerWidth) * 2 - 1;
-      souris.y = -(event.clientY / window.innerHeight) * 2 + 1;
+    function attraperA(x, y) {
+      souris.x = (x / window.innerWidth) * 2 - 1;
+      souris.y = -(y / window.innerHeight) * 2 + 1;
       raycaster.setFromCamera(souris, camera);
 
       for (const canard of canards) {
@@ -277,12 +290,94 @@
           canard.objet.visible = false;
           score++;
           document.getElementById("score").textContent = score;
-          break;
+          return true;
         }
+      }
+      return false;
+    }
+
+    window.addEventListener("click", function (event) {
+      attraperA(event.clientX, event.clientY);
+    });
+
+    const video = document.getElementById("video");
+    const curseur = document.getElementById("curseur");
+    let mains = [];
+    let mainActive = false;
+    let pinceAvant = false;
+
+    function point(main, nom) {
+      return main.keypoints.find(k => k.name === nom);
+    }
+
+    function distance2D(a, b) {
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    }
+
+    function versEcran(k) {
+      const echelle = Math.max(window.innerWidth / video.videoWidth, window.innerHeight / video.videoHeight);
+      const decalageX = (window.innerWidth - video.videoWidth * echelle) / 2;
+      const decalageY = (window.innerHeight - video.videoHeight * echelle) / 2;
+      return { x: k.x * echelle + decalageX, y: k.y * echelle + decalageY };
+    }
+
+    function controleMain() {
+      if (!mainActive) return;
+
+      if (mains.length === 0) {
+        curseur.style.display = "none";
+        document.getElementById("geste").textContent = "montrez votre main";
+        pinceAvant = false;
+        return;
+      }
+
+      const main = mains[0];
+      const pouce = point(main, "thumb_tip");
+      const index = point(main, "index_finger_tip");
+      const taille = distance2D(point(main, "wrist"), point(main, "middle_finger_mcp"));
+      const pince = distance2D(pouce, index) < taille * 0.35;
+
+      const ecran = versEcran({ x: (pouce.x + index.x) / 2, y: (pouce.y + index.y) / 2 });
+      curseur.style.display = "block";
+      curseur.style.left = ecran.x + "px";
+      curseur.style.top = ecran.y + "px";
+      curseur.classList.toggle("pince", pince);
+
+      if (pince && !pinceAvant) {
+        const attrape = attraperA(ecran.x, ecran.y);
+        document.getElementById("geste").textContent = attrape ? "🦆 attrapé !" : "🤏 raté";
+      } else if (!pince) {
+        document.getElementById("geste").textContent = "☝️ visez un canard puis pincez";
+      }
+      pinceAvant = pince;
+    }
+
+    document.getElementById("btn-main").addEventListener("click", async function (event) {
+      event.stopPropagation();
+      const bouton = this;
+      bouton.disabled = true;
+      bouton.textContent = "Chargement de l'IA...";
+
+      try {
+        if (video.readyState < 2) {
+          await new Promise(resolve => video.addEventListener("loadeddata", resolve, { once: true }));
+        }
+        const modele = await ml5.handPose({ runtime: "mediapipe", maxHands: 1, flipped: false });
+        modele.detectStart(video, function (resultats) {
+          mains = resultats;
+        });
+        mainActive = true;
+        bouton.style.display = "none";
+      } catch (err) {
+        console.error("Erreur main :", err);
+        bouton.disabled = false;
+        bouton.textContent = "Erreur, réessayer";
       }
     });
 
     function animate() {
+      controleMain();
+
       let delta = angleCible - angleLisse;
       if (Math.abs(delta) > 180) {
         delta -= Math.sign(delta) * 360;

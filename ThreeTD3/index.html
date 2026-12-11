@@ -8,7 +8,16 @@
     body { margin: 0; }
     #infos { position: absolute; top: 10px; left: 10px; color: white; font-family: sans-serif; }
     #infos a { color: white; }
+    #geste { font-weight: bold; }
+    #btn-main { margin-top: 6px; padding: 6px 10px; }
+    #camera {
+      position: absolute; bottom: 10px; right: 10px; width: 200px; height: 150px;
+      border: 2px solid white; border-radius: 8px; overflow: hidden; display: none;
+    }
+    #camera video, #camera canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+    #camera video { transform: scaleX(-1); }
   </style>
+  <script src="https://unpkg.com/ml5@1.3.1/dist/ml5.min.js"></script>
   <script type="importmap">
     {
       "imports": {
@@ -25,7 +34,16 @@
     Ma position : <span id="position">...</span><br>
     Pays : <span id="pays">...</span><br>
     <br>
-    <span id="details">Cliquez sur un drapeau</span>
+    <span id="details">Cliquez sur un drapeau</span><br>
+    <br>
+    Main : <span id="geste">désactivée</span><br>
+    <small>☝️ tourner · 🤏 zoom + · 🖐️ zoom − · ✊ ma position</small><br>
+    <button id="btn-main">🖐️ Contrôler avec la main</button>
+  </div>
+
+  <div id="camera">
+    <video id="video" autoplay playsinline muted></video>
+    <canvas id="dessin"></canvas>
   </div>
 
   <script type="module">
@@ -79,9 +97,12 @@
       return new THREE.Vector3(x, y, z);
     }
 
+    let maLon = 0;
+
     navigator.geolocation.getCurrentPosition(function (pos) {
       const lat = pos.coords.latitude;
       const lon = pos.coords.longitude;
+      maLon = lon;
       document.getElementById("position").textContent = lat.toFixed(2) + ", " + lon.toFixed(2);
 
       const marqueur = new THREE.Mesh(
@@ -161,7 +182,120 @@
       }
     });
 
+    const video = document.getElementById("video");
+    const dessin = document.getElementById("dessin");
+    const ctx = dessin.getContext("2d");
+    let mains = [];
+    let mainActive = false;
+
+    const doigts = ["index_finger", "middle_finger", "ring_finger", "pinky_finger"];
+
+    function point(main, nom) {
+      return main.keypoints.find(k => k.name === nom);
+    }
+
+    function distance(a, b) {
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    }
+
+    function doigtLeve(main, doigt) {
+      const poignet = point(main, "wrist");
+      return distance(point(main, doigt + "_tip"), poignet) > distance(point(main, doigt + "_pip"), poignet) * 1.1;
+    }
+
+    function reconnaitreGeste(main) {
+      const taille = distance(point(main, "wrist"), point(main, "middle_finger_mcp"));
+      if (distance(point(main, "thumb_tip"), point(main, "index_finger_tip")) < taille * 0.35) return "pincer";
+
+      const leves = doigts.filter(d => doigtLeve(main, d));
+      if (leves.length === 4) return "ouverte";
+      if (leves.length === 0) return "poing";
+      if (leves.length === 1 && leves[0] === "index_finger") return "index";
+      return "rien";
+    }
+
+    function dessinerMain(main) {
+      ctx.clearRect(0, 0, dessin.width, dessin.height);
+      ctx.fillStyle = "lime";
+      for (const k of main.keypoints) {
+        ctx.beginPath();
+        ctx.arc(k.x, k.y, 5, 0, 2 * Math.PI);
+        ctx.fill();
+      }
+    }
+
+    function controleMain() {
+      if (!mainActive) return;
+
+      if (mains.length === 0) {
+        ctx.clearRect(0, 0, dessin.width, dessin.height);
+        document.getElementById("geste").textContent = "montrez votre main";
+        controls.autoRotate = true;
+        return;
+      }
+
+      controls.autoRotate = false;
+      const main = mains[0];
+      const geste = reconnaitreGeste(main);
+      dessinerMain(main);
+
+      const distanceCamera = camera.position.length();
+
+      if (geste === "index") {
+        const index = point(main, "index_finger_tip");
+        const dx = (index.x - dessin.width / 2) / (dessin.width / 2);
+        const dy = (index.y - dessin.height / 2) / (dessin.height / 2);
+        if (Math.abs(dx) > 0.2) terre.rotation.y += dx * 0.04;
+        if (Math.abs(dy) > 0.2) terre.rotation.x = Math.max(-1.2, Math.min(1.2, terre.rotation.x + dy * 0.03));
+        document.getElementById("geste").textContent = "☝️ rotation";
+      } else if (geste === "pincer") {
+        camera.position.setLength(Math.max(controls.minDistance, distanceCamera * 0.98));
+        document.getElementById("geste").textContent = "🤏 zoom +";
+      } else if (geste === "ouverte") {
+        camera.position.setLength(Math.min(controls.maxDistance, distanceCamera * 1.02));
+        document.getElementById("geste").textContent = "🖐️ zoom −";
+      } else if (geste === "poing") {
+        terre.rotation.set(0, -(maLon + 90) * Math.PI / 180, 0);
+        camera.position.set(0, 0, 3);
+        document.getElementById("geste").textContent = "✊ ma position";
+      } else {
+        document.getElementById("geste").textContent = "main détectée";
+      }
+    }
+
+    document.getElementById("btn-main").addEventListener("click", async function (event) {
+      event.stopPropagation();
+      const bouton = this;
+      bouton.disabled = true;
+      bouton.textContent = "Chargement de l'IA...";
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: 640, height: 480 } });
+        video.srcObject = stream;
+        if (video.readyState < 2) {
+          await new Promise(resolve => video.addEventListener("loadeddata", resolve, { once: true }));
+        }
+        dessin.width = video.videoWidth;
+        dessin.height = video.videoHeight;
+        document.getElementById("camera").style.display = "block";
+
+        const modele = await ml5.handPose({ runtime: "mediapipe", maxHands: 1, flipped: true });
+        modele.detectStart(video, function (resultats) {
+          mains = resultats;
+        });
+
+        mainActive = true;
+        bouton.textContent = "IA prête ✓";
+      } catch (err) {
+        console.error("Erreur main :", err);
+        bouton.disabled = false;
+        bouton.textContent = "Erreur, réessayer";
+        document.getElementById("geste").textContent = "caméra ou IA inaccessible";
+      }
+    });
+
     function animate() {
+      controleMain();
       controls.update();
       renderer.render(scene, camera);
     }
