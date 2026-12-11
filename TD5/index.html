@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>TD5 : Carte interactive IA</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/ml5@1.3.1/dist/ml5.min.js"></script>
+  <style>
+    html, body { margin: 0; height: 100%; font-family: sans-serif; }
+    #map { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+    #camera {
+      position: absolute; bottom: 10px; right: 10px; width: 240px; height: 180px;
+      z-index: 1000; border: 2px solid white; border-radius: 8px; overflow: hidden; background: black;
+    }
+    #camera video, #camera canvas {
+      position: absolute; top: 0; left: 0; width: 100%; height: 100%; transform: scaleX(-1);
+    }
+    #infos {
+      position: absolute; top: 10px; left: 60px; z-index: 1000;
+      background: rgba(255, 255, 255, 0.9); padding: 8px 12px; border-radius: 8px; font-size: 14px;
+    }
+    #geste { font-weight: bold; font-size: 18px; }
+    #demarrer { margin-top: 6px; padding: 6px 10px; }
+  </style>
+</head>
+<body>
+
+  <div id="map"></div>
+
+  <div id="infos">
+    Geste : <span id="geste">...</span><br>
+    <small>
+      ☝️ index levé : déplacer la carte<br>
+      🤏 pincer : zoom +<br>
+      🖐️ main ouverte : zoom −<br>
+      ✊ poing : revenir à ma position
+    </small><br>
+    <button id="demarrer">Démarrer la caméra</button><br>
+    <a href="../index.html">Retour</a>
+  </div>
+
+  <div id="camera">
+    <video id="video" autoplay playsinline muted></video>
+    <canvas id="dessin"></canvas>
+  </div>
+
+  <script>
+    const map = L.map("map").setView([43.7034, 7.2663], 13);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap"
+    }).addTo(map);
+
+    let maPosition = [43.7034, 7.2663];
+    let monMarqueur = L.marker(maPosition).addTo(map).bindPopup("Nice");
+
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      maPosition = [pos.coords.latitude, pos.coords.longitude];
+      monMarqueur.setLatLng(maPosition).setPopupContent("Je suis ici");
+      map.setView(maPosition, 13);
+    });
+
+    const video = document.getElementById("video");
+    const dessin = document.getElementById("dessin");
+    const ctx = dessin.getContext("2d");
+    const texteGeste = document.getElementById("geste");
+
+    let mains = [];
+    let dernierZoom = 0;
+
+    const doigts = ["index_finger", "middle_finger", "ring_finger", "pinky_finger"];
+
+    function point(main, nom) {
+      return main.keypoints.find(k => k.name === nom);
+    }
+
+    function distance(a, b) {
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    }
+
+    function doigtLeve(main, doigt) {
+      const poignet = point(main, "wrist");
+      const bout = point(main, doigt + "_tip");
+      const milieu = point(main, doigt + "_pip");
+      return distance(bout, poignet) > distance(milieu, poignet) * 1.1;
+    }
+
+    function reconnaitreGeste(main) {
+      const pouce = point(main, "thumb_tip");
+      const index = point(main, "index_finger_tip");
+      const taille = distance(point(main, "wrist"), point(main, "middle_finger_mcp"));
+
+      if (distance(pouce, index) < taille * 0.35) return "pincer";
+
+      const leves = doigts.filter(d => doigtLeve(main, d));
+      if (leves.length === 4) return "ouverte";
+      if (leves.length === 0) return "poing";
+      if (leves.length === 1 && leves[0] === "index_finger") return "index";
+      return "rien";
+    }
+
+    function agir(geste, main) {
+      const maintenant = Date.now();
+
+      if (geste === "index") {
+        const index = point(main, "index_finger_tip");
+        const dx = (dessin.width / 2 - index.x) / (dessin.width / 2);
+        const dy = (index.y - dessin.height / 2) / (dessin.height / 2);
+        if (Math.abs(dx) > 0.2 || Math.abs(dy) > 0.2) {
+          map.panBy([dx * 25, dy * 25], { animate: false });
+        }
+        texteGeste.textContent = "☝️ déplacement";
+      } else if (geste === "pincer") {
+        if (maintenant - dernierZoom > 1000) {
+          map.zoomIn();
+          dernierZoom = maintenant;
+        }
+        texteGeste.textContent = "🤏 zoom +";
+      } else if (geste === "ouverte") {
+        if (maintenant - dernierZoom > 1000) {
+          map.zoomOut();
+          dernierZoom = maintenant;
+        }
+        texteGeste.textContent = "🖐️ zoom −";
+      } else if (geste === "poing") {
+        if (maintenant - dernierZoom > 1000) {
+          map.setView(maPosition, 15);
+          monMarqueur.openPopup();
+          dernierZoom = maintenant;
+        }
+        texteGeste.textContent = "✊ ma position";
+      } else {
+        texteGeste.textContent = "main détectée";
+      }
+    }
+
+    function dessinerMain(main) {
+      ctx.fillStyle = "lime";
+      for (const k of main.keypoints) {
+        ctx.beginPath();
+        ctx.arc(k.x, k.y, 4, 0, 2 * Math.PI);
+        ctx.fill();
+      }
+      ctx.strokeStyle = "red";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(dessin.width * 0.4, dessin.height * 0.4, dessin.width * 0.2, dessin.height * 0.2);
+    }
+
+    function boucle() {
+      ctx.clearRect(0, 0, dessin.width, dessin.height);
+      if (mains.length > 0) {
+        const main = mains[0];
+        dessinerMain(main);
+        agir(reconnaitreGeste(main), main);
+      } else {
+        texteGeste.textContent = "aucune main";
+      }
+      requestAnimationFrame(boucle);
+    }
+
+    document.getElementById("demarrer").addEventListener("click", function () {
+      this.disabled = true;
+      texteGeste.textContent = "chargement du modèle...";
+
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: 640, height: 480 } })
+        .then(function (stream) {
+          video.srcObject = stream;
+          video.onloadeddata = function () {
+            dessin.width = video.videoWidth;
+            dessin.height = video.videoHeight;
+
+            ml5.handPose({ maxHands: 1 }, function (modele) {
+              texteGeste.textContent = "prêt, montrez votre main";
+              modele.detectStart(video, function (resultats) {
+                mains = resultats;
+              });
+              boucle();
+            });
+          };
+        })
+        .catch(function () {
+          texteGeste.textContent = "caméra inaccessible";
+        });
+    });
+  </script>
+
+</body>
+</html>
