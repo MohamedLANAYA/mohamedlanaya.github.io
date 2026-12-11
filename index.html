@@ -1,49 +1,147 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Document</title>
-</head>
-<body>
-  
-</body>
-</html><!DOCTYPE html>
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>R506 : Prog multimédia</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", Roboto, sans-serif;
+      color: #e8e8f0;
+      background: radial-gradient(circle at top, #1e2440 0%, #0d0f1a 70%);
+    }
+
+    header {
+      text-align: center;
+      padding: 50px 16px 30px;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 40px;
+      background: linear-gradient(90deg, #ff8a3d, #ff3d77);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    header p {
+      margin: 10px 0 0;
+      color: #9aa0b8;
+    }
+
+    main {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 0 16px 50px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 20px;
+    }
+
+    .carte {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 16px;
+      padding: 22px;
+      transition: transform 0.2s, border-color 0.2s;
+    }
+
+    .carte:hover {
+      transform: translateY(-4px);
+      border-color: #ff8a3d;
+    }
+
+    .icone {
+      font-size: 34px;
+    }
+
+    .carte h2 {
+      margin: 10px 0 4px;
+      font-size: 20px;
+    }
+
+    .carte .sujet {
+      margin: 0 0 16px;
+      color: #9aa0b8;
+      font-size: 14px;
+    }
+
+    .carte a {
+      display: block;
+      margin-top: 8px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(255, 138, 61, 0.15);
+      color: #ffb47d;
+      text-decoration: none;
+      font-size: 15px;
+      transition: background 0.2s;
+    }
+
+    .carte a:hover {
+      background: rgba(255, 138, 61, 0.35);
+      color: white;
+    }
+
+    footer {
+      text-align: center;
+      padding: 20px;
+      color: #5c6280;
+      font-size: 13px;
+    }
+  </style>
 </head>
 <body>
 
-  <h1>R506 : Prog multimédia</h1>
+  <header>
+    <h1>R506 : Prog multimédia</h1>
+    <p>Mohamed Lanaya · BUT3 Informatique</p>
+  </header>
 
-  <h3>TD1 : Carto</h3>
-  <ul>
-    <li><a href="CartoTD1/Exo1/index.html">Exercice 1 - Géolocalisation</a></li>
-    <li><a href="CartoTD1/Exo2/index.html">Exercice 2 - Leaflet</a></li>
-  </ul>
+  <main>
+    <div class="carte">
+      <div class="icone">🗺️</div>
+      <h2>TD1</h2>
+      <p class="sujet">Géolocalisation et cartographie</p>
+      <a href="CartoTD1/Exo1/index.html">Exercice 1 · Géolocalisation</a>
+      <a href="CartoTD1/Exo2/index.html">Exercice 2 · Leaflet</a>
+    </div>
 
-  <h3>TD2 : Three.js</h3>
-  <ul>
-    <li><a href="ThreeTD2/Exo1/index.html">Exercice 1 - Scène Three.js</a></li>
-  </ul>
+    <div class="carte">
+      <div class="icone">🧊</div>
+      <h2>TD2</h2>
+      <p class="sujet">3D avec Three.js</p>
+      <a href="ThreeTD2/Exo1/index.html">Exercice 1 · Scène Three.js</a>
+    </div>
 
-  <h3>TD3 : Géolocalisation et 3D</h3>
-  <ul>
-    <li><a href="ThreeTD3/index.html">Exercice - Globe Three.js</a></li>
-  </ul>
+    <div class="carte">
+      <div class="icone">🌍</div>
+      <h2>TD3</h2>
+      <p class="sujet">Géolocalisation et 3D</p>
+      <a href="ThreeTD3/index.html">Globe et pays</a>
+    </div>
 
-  <h3>TD4 : Réalité augmentée géolocalisée</h3>
-  <ul>
-    <li><a href="ThreeTD4/index.html">Exercice - Objets géolocalisés dans la caméra</a></li>
-  </ul>
+    <div class="carte">
+      <div class="icone">📷</div>
+      <h2>TD4</h2>
+      <p class="sujet">Réalité augmentée géolocalisée</p>
+      <a href="ThreeTD4/index.html">Objets géolocalisés dans la caméra</a>
+    </div>
 
-  <h3>TD5 : IA</h3>
-  <ul>
-    <li><a href="TD5/index.html">Carte interactive IA (contrôle par la main)</a></li>
-  </ul>
+    <div class="carte">
+      <div class="icone">🤖</div>
+      <h2>TD5</h2>
+      <p class="sujet">Programmer avec une IA</p>
+      <a href="TD5/index.html">Carte interactive (contrôle par la main)</a>
+    </div>
+  </main>
+
+  <footer>Sensibilisation à la programmation multimédia · 2026-2027</footer>
 
 </body>
 </html>
